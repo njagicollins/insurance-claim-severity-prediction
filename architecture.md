@@ -76,7 +76,10 @@ The synthetic world runs on **documented assumptions**, not statistics copied fr
 | Causes of loss | Each product line has its own causes, with a share and an injury chance (e.g. every workers' comp claim is an injury, and no property theft is) |
 | Attorney at first notice | 2% baseline, +18 pts if injured, +10 pts if reported more than 30 days late |
 | Final cost | Base cost by line × cause factor × injury (3×) × attorney (2.5×) × late report (1.3×) × industry hazard × size^0.15 × 5% yearly inflation × lognormal noise. 1% catastrophes (Pareto tail). Capped at the policy's coverage limit |
-| Resulting mix | About 42% Low, 51% Medium, 6.5% High: High severity is deliberately rare |
+| Litigation | 1% baseline, +40 pts with an attorney at first notice, +3 pts if injured, +10 pts if final cost ≥ $100k |
+| Days to close | Base days by line × litigation (3×) × injury (1.5×) × attorney (1.4×) × (cost / $10k)^0.25 × per-adjuster speed × lognormal noise. Capped at 10 years |
+| Snapshot | Data as seen on `end_date`: claims reported later (IBNR) are excluded. Open claims have no final cost, close date or duration |
+| Resulting mix | About 42% Low, 51% Medium, 6.5% High (High deliberately rare). About 15% prolonged. About 10% of claims open at the snapshot, rising from ~1% for 2020 losses to ~45% for 2025 |
 
 ## 5. Repository layout
 
