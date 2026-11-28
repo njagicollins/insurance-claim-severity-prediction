@@ -63,7 +63,20 @@ This project mirrors an enterprise claims-analytics stack using open, locally ru
 | Configuration | One YAML file (`config/settings.yaml`) loaded into frozen, typed dataclasses and validated at startup | No magic numbers in code. Bad settings fail fast with a clear error. `CLAIM_SEVERITY_CONFIG` lets CI swap in a small, fast config. `safe_load` only, so a config file can never run code |
 | Target definitions | Business thresholds live in a `targets` config section: severity cut points (Low < $10k ≤ Medium < $100k ≤ High) and prolonged settlement (> 365 days). Only cut points are stored, never full ranges | The generator produces raw facts (cost, days). Labelling is a separate, shared decision. Storing each boundary once means bands can never overlap or leave gaps |
 | Synthetic data realism | A clean "truth" generator with a hidden cost/duration recipe, then a separate, config-driven mess-maker that injects real-world problems and writes an answer key (git-ignored, under `data/`) | Real claims data is confidential. Fault injection lets the cleaning pipeline be **measured**, not just written |
+| Generator design | `claim_severity.data_generation`: one module per table, each a pure function `generate_x(settings, rng) -> DataFrame`. One seeded `numpy` Generator is passed through every step (Faker is seeded from it). Vectorised, with no row loops. World facts (industry hazard, base prices) are module constants. Tunable dials live in config | Fully reproducible from one seed. Each table can be tested on its own. Constants vs config separates how the world works from what you tune |
 | Logging | Standard-library `logging`, configured once by entry points via `setup_logging()`. Modules only call `logging.getLogger(__name__)` | Timestamped, levelled, source-tagged messages. Logs go to stderr so they never corrupt real output on stdout. Optional log file. `CLAIM_SEVERITY_LOG_LEVEL` turns detail up or down without code changes. Independent of config, so it still works when config is broken |
+
+### Simulation assumptions
+
+The synthetic world runs on **documented assumptions**, not statistics copied from a real insurer. The values are chosen to be plausible and, more importantly, to plant clear cause-and-effect patterns for the models to rediscover. All of them are named constants in `src/claim_severity/data_generation/`, so they are easy to find and change.
+
+| Area | Assumption (illustrative) |
+|------|---------------------------|
+| Claim frequency | Chance of a claim ∝ industry hazard × √employees × days on cover |
+| Causes of loss | Each product line has its own causes, with a share and an injury chance (e.g. every workers' comp claim is an injury, and no property theft is) |
+| Attorney at first notice | 2% baseline, +18 pts if injured, +10 pts if reported more than 30 days late |
+| Final cost | Base cost by line × cause factor × injury (3×) × attorney (2.5×) × late report (1.3×) × industry hazard × size^0.15 × 5% yearly inflation × lognormal noise. 1% catastrophes (Pareto tail). Capped at the policy's coverage limit |
+| Resulting mix | About 42% Low, 51% Medium, 6.5% High: High severity is deliberately rare |
 
 ## 5. Repository layout
 
