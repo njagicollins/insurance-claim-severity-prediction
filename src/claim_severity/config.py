@@ -45,10 +45,11 @@ class DataGeneration:
     end_date: date
     product_line_mix: dict[str, float]
 
+
 @dataclass(frozen=True)
 class SeverityThresholds:
     medium: float  # cost at or above this is Medium (below is Low)
-    high: float    # cost at or above this is High
+    high: float  # cost at or above this is High
 
 
 @dataclass(frozen=True)
