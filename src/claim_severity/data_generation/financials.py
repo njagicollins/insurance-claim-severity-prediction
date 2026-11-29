@@ -91,7 +91,6 @@ def _round_like_an_adjuster(amount: np.ndarray) -> np.ndarray:
     return (np.round(amount / step) * step).astype(float)
 
 
-
 def generate_payments(
     checkpoints: pd.DataFrame, claims: pd.DataFrame, rng: np.random.Generator
 ) -> pd.DataFrame:
@@ -123,6 +122,7 @@ def generate_payments(
             "payment_type": payment_type,
         }
     )
+
 
 def snapshot_financials(
     reserves: pd.DataFrame, payments: pd.DataFrame, gen: DataGeneration

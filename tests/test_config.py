@@ -63,11 +63,13 @@ def test_env_var_chooses_the_settings_file(tmp_path, valid_raw, monkeypatch):
     monkeypatch.setenv(CONFIG_ENV_VAR, str(write_yaml(tmp_path, valid_raw)))
     assert load_settings().data_generation.n_claims == 1000
 
+
 def test_messiness_is_loaded():
     mess = load_settings().messiness
     assert isinstance(mess.enabled, bool)
     assert 0 <= mess.missing_rate <= 1
     assert isinstance(mess.code_migration_date, date)
+
 
 def test_targets_are_loaded():
     targets = load_settings().targets
@@ -83,7 +85,7 @@ def test_targets_are_loaded():
         ("data_generation", "n_claims", "lots", "invalid setting"),
         ("data_generation", "n_policies", 0, "n_policies must be positive"),
         ("targets", "prolonged_settlement_days", 0, "prolonged_settlement_days must be positive"),
-                ("messiness", "missing_rate", 1.5, "must be between 0 and 1"),
+        ("messiness", "missing_rate", 1.5, "must be between 0 and 1"),
         ("messiness", "duplicate_rate", -0.1, "must be between 0 and 1"),
         ("messiness", "orphan_rate", "a few", "invalid setting"),
         ("messiness", "enabled", "yes", "must be true or false"),
@@ -118,8 +120,8 @@ def test_mix_cannot_be_negative(tmp_path, valid_raw):
     ("medium", "high"),
     [
         (100000, 10000),  # wrong order
-        (10000, 10000),   # equal: the Medium band would be empty
-        (0, 100000),      # a $0 cut point makes no sense
+        (10000, 10000),  # equal: the Medium band would be empty
+        (0, 100000),  # a $0 cut point makes no sense
     ],
 )
 def test_severity_thresholds_must_be_in_order(tmp_path, valid_raw, medium, high):
@@ -132,6 +134,7 @@ def test_missing_targets_section_is_named(tmp_path, valid_raw):
     del valid_raw["targets"]
     with pytest.raises(ConfigError, match="missing setting 'targets'"):
         load_settings(write_yaml(tmp_path, valid_raw))
+
 
 def test_missing_setting_is_named(tmp_path, valid_raw):
     del valid_raw["data_generation"]["n_claims"]
