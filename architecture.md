@@ -80,6 +80,7 @@ The synthetic world runs on **documented assumptions**, not statistics copied fr
 | Days to close | Base days by line × litigation (3×) × injury (1.5×) × attorney (1.4×) × (cost / $10k)^0.25 × per-adjuster speed × lognormal noise. Capped at 10 years |
 | Reserves | Reviewed about every 120 days (at most 3 reviews). Estimate of total cost = truth × lognormal noise whose sigma shrinks from 0.7 at report to 0 at close. Outstanding reserve = estimate − paid, rounded to $500 / $1,000 / $5,000 (heaping), 0 at close |
 | Payments | Paid-to-date follows a slow-then-fast curve (~70% by the last review), with the rest at close, so payments sum exactly to the final cost. Types: medical (injured only), indemnity, expense (higher share when litigated) |
+| Loss history | 3-year prior claims per policy, known at the policy start (`as_of_date`). Count ~ Poisson(0.5/yr × hazard × √(employees/20) × 3). Cost = count × $12k × lognormal noise. Correlates ~0.4 with future claim counts |
 | Snapshot | Data as seen on `end_date`: claims reported later (IBNR) are excluded. Open claims have no final cost, close date or duration. Reserve and payment rows dated after the snapshot are removed, so incurred = paid to date + latest reserve |
 | Resulting mix | About 42% Low, 51% Medium, 6.5% High (High deliberately rare). About 15% prolonged. About 10% of claims open at the snapshot, rising from ~1% for 2020 losses to ~45% for 2025 |
 
