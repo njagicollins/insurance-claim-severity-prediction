@@ -423,6 +423,9 @@ def _overwrite(table: pd.DataFrame, column: str, hit: np.ndarray, values) -> pd.
     """A new table where the chosen cells of one column hold new values (mixed types allowed)."""
     if not hit.any():
         return table  # nothing to change: keep the column's type as it was
-    damaged = table[column].astype(object)
+    values_before = table[column]
+    if pd.api.types.is_datetime64_any_dtype(values_before):
+        values_before = values_before.dt.strftime("%Y-%m-%d")  # untouched dates stay ISO text
+    damaged = values_before.astype(object)
     damaged[hit] = values
     return table.assign(**{column: damaged})
