@@ -33,3 +33,18 @@ targets:
     medium: 10000            # cost >= 10,000  → Medium (below → Low)
     high: 100000             # cost >= 100,000 → High
   prolonged_settlement_days: 365   # took longer than this to close → prolonged
+
+
+# Deliberate real-world damage added to the snapshot tables (see messiness.py).
+# Each rate is a share of rows (0.0 to 1.0). Every change is recorded in the answer key.
+messiness:
+  enabled: true                   # false = keep the tables clean (handy for debugging)
+  missing_rate: 0.03              # random blanks
+  disguised_missing_rate: 0.01    # blanks written as "N/A", "unknown", "-", 999999
+  duplicate_rate: 0.01            # exact copies of rows
+  near_duplicate_rate: 0.005      # copies with a tiny change
+  inconsistent_label_rate: 0.05   # "Comm Auto", " commercial_auto ", "COMMERCIAL_AUTO"
+  mixed_format_rate: 0.05         # dates as "05/01/2023", money as "$12,500.00"
+  invalid_value_rate: 0.002       # negative payments, age 150, closed before reported
+  orphan_rate: 0.002              # payments pointing to claims that don't exist
+  code_migration_date: "2023-01-01"   # cause-of-loss codes renamed from this date

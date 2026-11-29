@@ -9,7 +9,7 @@ Usage:
 
 import math
 import os
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -58,12 +58,27 @@ class Targets:
 
 
 @dataclass(frozen=True)
+class Messiness:
+    enabled: bool
+    missing_rate: float
+    disguised_missing_rate: float
+    duplicate_rate: float
+    near_duplicate_rate: float
+    inconsistent_label_rate: float
+    mixed_format_rate: float
+    invalid_value_rate: float
+    orphan_rate: float
+    code_migration_date: date
+
+
+@dataclass(frozen=True)
 class Settings:
     project_name: str
     random_seed: int
     paths: Paths
     data_generation: DataGeneration
     targets: Targets
+    messiness: Messiness
 
 
 # ── Public entry point ────────────────────────────────────────────
@@ -118,6 +133,7 @@ def _build_settings(raw: dict[str, Any]) -> Settings:
     mix = gen["product_line_mix"]
     targets = raw["targets"]
     thresholds = targets["severity_thresholds"]
+    mess = raw["messiness"]
     return Settings(
         project_name=str(project["name"]),
         random_seed=int(project["random_seed"]),
@@ -137,6 +153,12 @@ def _build_settings(raw: dict[str, Any]) -> Settings:
                 high=float(thresholds["high"]),
             ),
             prolonged_settlement_days=int(targets["prolonged_settlement_days"]),
+        ),
+        messiness=Messiness(
+            enabled=mess["enabled"],
+            code_migration_date=_to_date(mess["code_migration_date"]),
+            # Every key ending in _rate becomes a decimal number.
+            **{key: float(value) for key, value in mess.items() if key.endswith("_rate")},
         ),
     )
 
@@ -165,4 +187,16 @@ def _validate(settings: Settings) -> None:
         raise ConfigError(
             "prolonged_settlement_days must be positive, "
             f"got {settings.targets.prolonged_settlement_days}"
+        )
+
+    mess = settings.messiness
+    if not isinstance(mess.enabled, bool):
+        raise ConfigError(f"messiness.enabled must be true or false, got {mess.enabled!r}")
+    for name, value in asdict(mess).items():
+        if name.endswith("_rate") and not 0 <= value <= 1:
+            raise ConfigError(f"messiness.{name} must be between 0 and 1, got {value}")
+    if not gen.start_date < mess.code_migration_date <= gen.end_date:
+        raise ConfigError(
+            f"messiness.code_migration_date {mess.code_migration_date} must fall after "
+            f"start_date {gen.start_date} and no later than end_date {gen.end_date}"
         )
