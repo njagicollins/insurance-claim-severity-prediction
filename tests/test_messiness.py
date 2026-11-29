@@ -222,7 +222,14 @@ def test_mixed_dates_are_text_that_still_means_the_same_day(world):
     dates = key[key["column"] == "loss_date"]
     parsed = pd.to_datetime(dates["dirty_value"], format="mixed")
     assert (parsed == pd.to_datetime(dates["original_value"])).all()
-    assert dirty["loss_date"].map(type).eq(str).sum() == len(dates)  # damaged cells are text
+    other_style = ~dirty["loss_date"].str.fullmatch(r"\d{4}-\d{2}-\d{2}")
+    assert other_style.sum() == len(dates)  # only the damaged cells are in another style
+
+
+def test_untouched_dates_in_a_mixed_column_stay_iso(world):
+    dirty, key = add_mixed_formats(world["claims"], "claims", 0.05, np.random.default_rng(1))
+    untouched = dirty.loc[~dirty["claim_id"].isin(key["row_id"]), "loss_date"]
+    assert untouched.str.fullmatch(r"\d{4}-\d{2}-\d{2}").all()  # e.g. 2023-05-01, no time part
 
 
 def test_mixed_money_still_means_the_same_amount(world):

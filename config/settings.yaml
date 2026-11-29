@@ -8,6 +8,7 @@ project:
 
 paths:
   raw_data: data/raw              # untouched output of data generation
+  answer_key: data/answer_key     # what the mess-maker changed + the clean tables (never commit)
   processed_data: data/processed  # cleaned, model-ready data
   database: data/claims.db        # SQLite file, standing in for DB2
   documents: data/documents       # adjuster notes, standing in for FileNet

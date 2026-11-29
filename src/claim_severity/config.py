@@ -30,6 +30,7 @@ class ConfigError(ValueError):
 @dataclass(frozen=True)
 class Paths:
     raw_data: Path
+    answer_key: Path
     processed_data: Path
     database: Path
     documents: Path

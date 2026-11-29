@@ -65,6 +65,7 @@ This project mirrors an enterprise claims-analytics stack using open, locally ru
 | Synthetic data realism | A clean "truth" generator with a hidden cost/duration recipe, then a separate, config-driven mess-maker that injects real-world problems and writes an answer key (git-ignored, under `data/`) | Real claims data is confidential. Fault injection lets the cleaning pipeline be **measured**, not just written |
 | Generator design | `claim_severity.data_generation`: one module per table, each a pure function `generate_x(settings, rng) -> DataFrame`. One seeded `numpy` Generator is passed through every step (Faker is seeded from it). Vectorised, with no row loops. World facts (industry hazard, base prices) are module constants. Tunable dials live in config | Fully reproducible from one seed. Each table can be tested on its own. Constants vs config separates how the world works from what you tune |
 | Mess-maker | `messiness.py`: one small pure function per kind of damage, each returning (dirty table, answer-key rows). `make_messy()` runs them in a fixed, safe order: code migration → informative missing and orphans → invalid values → missing → disguised missing → labels → mixed formats → duplicates (last). Rates come from the `messiness` config section (`enabled: false` turns it off). Never touches IDs (except copies and orphans) or the adjuster notes. Uses its own seeded Generator | Each order step protects the next: dates are compared before they become text, numbers are broken before they become text, and copies are made last so exact duplicates stay exact. The answer key (`table, row_id, column, issue, original_value, dirty_value`) records every changed cell, so cleaning can be graded |
+| Data pipeline | `python -m claim_severity.data_generation` runs `pipeline.py`: build the full truth → cut it at `end_date` (claims, financials, notes and claimants of unreported claims) → `make_messy()` → write CSVs. `SeedSequence(random_seed).spawn(2)` gives independent world and mess generators. Make (`generate_dataset`) and save (`write_dataset`) are separate functions | One reproducible command, the same on every machine. Tuning the mess never reshuffles the world. Tests check tables in memory, without writing files. CSV (not Parquet) because real source exports are CSV, and typed formats would erase the mixed-format mess. Verified: every cell that differs between `raw/` and `clean/` appears in the answer key |
 | Logging | Standard-library `logging`, configured once by entry points via `setup_logging()`. Modules only call `logging.getLogger(__name__)` | Timestamped, levelled, source-tagged messages. Logs go to stderr so they never corrupt real output on stdout. Optional log file. `CLAIM_SEVERITY_LOG_LEVEL` turns detail up or down without code changes. Independent of config, so it still works when config is broken |
 
 ### Simulation assumptions
@@ -101,3 +102,15 @@ insurance-claim-severity-prediction/
 ```
 
 Generated data and models (`data/`, `models/`) are created by the pipeline and are not committed.
+
+Build the dataset (about 15 seconds, about 85 MB):
+
+```bash
+python -m claim_severity.data_generation
+```
+
+| Output | Contents |
+|--------|----------|
+| `data/raw/*.csv` | The 7 messy snapshot tables (policies, claims, claimants, reserves, payments, loss_history, notes), like exports from the insurer's systems |
+| `data/answer_key/changes.csv` | Every change the mess-maker made (`table, row_id, column, issue, original_value, dirty_value`) |
+| `data/answer_key/clean/*.csv` | The same tables before the mess, to grade cleaning against |
