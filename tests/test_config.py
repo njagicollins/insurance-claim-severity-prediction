@@ -63,6 +63,12 @@ def test_env_var_chooses_the_settings_file(tmp_path, valid_raw, monkeypatch):
     monkeypatch.setenv(CONFIG_ENV_VAR, str(write_yaml(tmp_path, valid_raw)))
     assert load_settings().data_generation.n_claims == 1000
 
+def test_messiness_is_loaded():
+    mess = load_settings().messiness
+    assert isinstance(mess.enabled, bool)
+    assert 0 <= mess.missing_rate <= 1
+    assert isinstance(mess.code_migration_date, date)
+
 def test_targets_are_loaded():
     targets = load_settings().targets
     assert targets.severity_thresholds.medium < targets.severity_thresholds.high
@@ -77,6 +83,12 @@ def test_targets_are_loaded():
         ("data_generation", "n_claims", "lots", "invalid setting"),
         ("data_generation", "n_policies", 0, "n_policies must be positive"),
         ("targets", "prolonged_settlement_days", 0, "prolonged_settlement_days must be positive"),
+                ("messiness", "missing_rate", 1.5, "must be between 0 and 1"),
+        ("messiness", "duplicate_rate", -0.1, "must be between 0 and 1"),
+        ("messiness", "orphan_rate", "a few", "invalid setting"),
+        ("messiness", "enabled", "yes", "must be true or false"),
+        ("messiness", "code_migration_date", "2019-06-01", "must fall after start_date"),
+        ("messiness", "mising_rate", 0.03, "invalid setting"),  # misspelled key
         ("targets", "prolonged_settlement_days", "a year", "invalid setting"),
         ("data_generation", "start_date", "2030-01-01", "must be before end_date"),
         ("data_generation", "end_date", "31/12/2025", "invalid setting"),
