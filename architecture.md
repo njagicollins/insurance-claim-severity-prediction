@@ -33,13 +33,13 @@ Predicting both early lets the insurer send complex claims to senior adjusters, 
 | # | Component | Responsibility | Status |
 |---|-----------|----------------|--------|
 | 0 | Project setup | Structure, environment, config, logging, CI | ✅ |
-| 1 | Data generation | Reproducible synthetic policies, claims, claimants, reserves, payments, loss history, adjuster notes | 📋 |
-| 2 | Source systems | Relational store (SQLite) and document store for adjuster notes | 📋 |
+| 1 | Data generation | Reproducible synthetic policies, claims, claimants, reserves, payments, loss history, adjuster notes, a config-driven mess-maker with an answer key, and one command (`python -m claim_severity.data_generation`) | ✅ |
+| 2 | Source systems | Raw exports landed as-is in SQLite (text columns + load metadata) and a document store for adjuster notes | 🚧 |
 | 3 | Integration | SQL joins and PySpark jobs into a governed, partitioned Parquet dataset with data-quality checks | 📋 |
 | 4 | Features | Cleaning, outlier handling, tabular features, NLTK + TF-IDF text indicators (injury, litigation, fraud, severity) | 📋 |
 | 5 | Modelling & evaluation | Logistic Regression, Decision Tree, Random Forest, Gradient Boosting for both targets. Precision, recall, F1, ROC-AUC, confusion matrices, cross-validation, per-product-line stability | 📋 |
 | 6 | Reporting | Matplotlib reports and a Streamlit dashboard: severity, reserve exposure, loss trends, high-risk segments | 📋 |
-| 7 | Automation | CI (lint + tests on every PR, `main` protected) is live since Phase 0. Still to add: pipeline smoke test and continuous deployment of the dashboard | 🚧 |
+| 7 | Automation | CI (lint + tests on every PR, `main` protected) is live since Phase 0. A smoke test runs the data-generation command on a tiny world on every PR. Still to add: continuous deployment of the dashboard | 🚧 |
 
 ## 3. Technology mapping
 
@@ -66,6 +66,7 @@ This project mirrors an enterprise claims-analytics stack using open, locally ru
 | Generator design | `claim_severity.data_generation`: one module per table, each a pure function `generate_x(settings, rng) -> DataFrame`. One seeded `numpy` Generator is passed through every step (Faker is seeded from it). Vectorised, with no row loops. World facts (industry hazard, base prices) are module constants. Tunable dials live in config | Fully reproducible from one seed. Each table can be tested on its own. Constants vs config separates how the world works from what you tune |
 | Mess-maker | `messiness.py`: one small pure function per kind of damage, each returning (dirty table, answer-key rows). `make_messy()` runs them in a fixed, safe order: code migration → informative missing and orphans → invalid values → missing → disguised missing → labels → mixed formats → duplicates (last). Rates come from the `messiness` config section (`enabled: false` turns it off). Never touches IDs (except copies and orphans) or the adjuster notes. Uses its own seeded Generator | Each order step protects the next: dates are compared before they become text, numbers are broken before they become text, and copies are made last so exact duplicates stay exact. The answer key (`table, row_id, column, issue, original_value, dirty_value`) records every changed cell, so cleaning can be graded |
 | Data pipeline | `python -m claim_severity.data_generation` runs `pipeline.py`: build the full truth → cut it at `end_date` (claims, financials, notes and claimants of unreported claims) → `make_messy()` → write CSVs. `SeedSequence(random_seed).spawn(2)` gives independent world and mess generators. Make (`generate_dataset`) and save (`write_dataset`) are separate functions | One reproducible command, the same on every machine. Tuning the mess never reshuffles the world. Tests check tables in memory, without writing files. CSV (not Parquet) because real source exports are CSV, and typed formats would erase the mixed-format mess. Verified: every cell that differs between `raw/` and `clean/` appears in the answer key |
+| Source systems | `python -m claim_severity.source_systems` lands the six raw tables in SQLite (`data/claims.db`) **as-is**: every column is TEXT (`dtype=str`, `keep_default_na=False`, only an empty field becomes NULL), with lineage columns `_source_file` and `_loaded_at` (UTC), no keys or constraints, and one transaction. The notes become one `.txt` per note under `data/documents/notes/YYYY-MM/`, plus `index.csv` (metadata and path, written last). Re-runs replace, never append | **Land first, clean later**: the loader never "fixes" anything, so every problem stays visible and auditable, and Phase 3 cleaning can be graded against the answer key. pandas' default blank words (`N/A`, `NULL`, `None`) would silently erase disguised-missing values. Constraints would reject the duplicates. Month folders instead of claim folders: 72 vs 49,792 folders. Writing 133k small files takes about a minute (the small-files problem, which Phase 3 solves by consolidating) |
 | Logging | Standard-library `logging`, configured once by entry points via `setup_logging()`. Modules only call `logging.getLogger(__name__)` | Timestamped, levelled, source-tagged messages. Logs go to stderr so they never corrupt real output on stdout. Optional log file. `CLAIM_SEVERITY_LOG_LEVEL` turns detail up or down without code changes. Independent of config, so it still works when config is broken |
 
 ### Simulation assumptions
@@ -114,3 +115,15 @@ python -m claim_severity.data_generation
 | `data/raw/*.csv` | The 7 messy snapshot tables (policies, claims, claimants, reserves, payments, loss_history, notes), like exports from the insurer's systems |
 | `data/answer_key/changes.csv` | Every change the mess-maker made (`table, row_id, column, issue, original_value, dirty_value`) |
 | `data/answer_key/clean/*.csv` | The same tables before the mess, to grade cleaning against |
+
+Then load the source systems (about 1.5 minutes, mostly writing the note files):
+
+```bash
+python -m claim_severity.source_systems
+```
+
+| Output | Contents |
+|--------|----------|
+| `data/claims.db` | SQLite "DB2": policies, claims, claimants, reserves, payments, loss_history, landed as text with `_source_file` and `_loaded_at` |
+| `data/documents/notes/YYYY-MM/*.txt` | The document store, standing in for "FileNet": one file per adjuster note |
+| `data/documents/index.csv` | The document catalogue: note metadata plus the path to each file |
