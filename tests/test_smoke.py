@@ -65,17 +65,38 @@ def test_data_generation_builds_a_tiny_dataset(generated):
     assert list(changes.columns) == ANSWER_KEY_COLUMNS
 
 
-def test_source_systems_load_the_tiny_dataset(generated):
+@pytest.fixture(scope="module")
+def loaded(generated):
+    """Load the tiny dataset into the source systems once, after it has been generated."""
     result = run("claim_severity.source_systems", generated["config"])
+    return {**generated, "result": result}
+
+
+def test_source_systems_load_the_tiny_dataset(loaded):
+    result = loaded["result"]
     assert result.returncode == 0, result.stderr
-    raw_claims = pd.read_csv(generated["folder"] / "raw" / "claims.csv")
-    with closing(sqlite3.connect(generated["folder"] / "claims.db")) as connection:
+    raw_claims = pd.read_csv(loaded["folder"] / "raw" / "claims.csv")
+    with closing(sqlite3.connect(loaded["folder"] / "claims.db")) as connection:
         landed = connection.execute("SELECT COUNT(*) FROM claims").fetchone()[0]
     assert landed == len(raw_claims)
-    assert (generated["folder"] / "documents" / "index.csv").is_file()
+    assert (loaded["folder"] / "documents" / "index.csv").is_file()
 
 
-def test_loading_before_generating_fails_clearly(tmp_path):
-    result = run("claim_severity.source_systems", make_tiny_config(tmp_path))
+def test_profiling_reports_on_the_loaded_database(loaded):
+    result = run("claim_severity.profiling", loaded["config"])
+    assert result.returncode == 0, result.stderr
+    checks = pd.read_csv(loaded["folder"] / "reports" / "data_quality" / "checks.csv")
+    assert checks["failing_rows"].sum() > 0  # the mess-maker's damage is found
+
+
+@pytest.mark.parametrize(
+    ("command", "run_first"),
+    [
+        ("claim_severity.source_systems", "data_generation"),
+        ("claim_severity.profiling", "source_systems"),
+    ],
+)
+def test_running_a_step_too_early_fails_clearly(command, run_first, tmp_path):
+    result = run(command, make_tiny_config(tmp_path))
     assert result.returncode == 1
-    assert "data_generation" in result.stderr  # the message says what to run first
+    assert run_first in result.stderr  # the message says what to run first
