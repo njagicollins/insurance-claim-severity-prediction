@@ -139,3 +139,5 @@ python -m claim_severity.profiling
 |--------|----------|
 | `reports/data_quality/column_profile.csv` | One row per column: rows, blanks, placeholder words, untrimmed values, distinct values, min/max length |
 | `reports/data_quality/checks.csv` | One row per rule: check name, table, the rule in words, rows, failing rows, failing % |
+
+Then read the story in `notebooks/01_data_quality.ipynb`: which rules break, which blanks are expected vs missing vs disguised, label spellings, date and money styles, orphans, and the Phase 3 cleaning to-do list. Notebooks only read reports and query the database read-only; they hold no pipeline logic.
