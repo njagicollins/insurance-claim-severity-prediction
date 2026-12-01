@@ -10,7 +10,7 @@ dist/
 
 # ── Data & model artifacts (generated, can be large) ──
 data/
-reports/ata_quality/
+reports/data_quality/
 models/
 *.db
 *.sqlite
