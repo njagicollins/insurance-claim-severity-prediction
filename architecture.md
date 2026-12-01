@@ -34,7 +34,7 @@ Predicting both early lets the insurer send complex claims to senior adjusters, 
 |---|-----------|----------------|--------|
 | 0 | Project setup | Structure, environment, config, logging, CI | ✅ |
 | 1 | Data generation | Reproducible synthetic policies, claims, claimants, reserves, payments, loss history, adjuster notes, a config-driven mess-maker with an answer key, and one command (`python -m claim_severity.data_generation`) | ✅ |
-| 2 | Source systems | Raw exports landed as-is in SQLite (text columns + load metadata) and a document store for adjuster notes | 🚧 |
+| 2 | Source systems | Raw exports landed as-is in SQLite (text columns + load metadata), a document store for adjuster notes, and a read-only data-quality profile (column health + 36 SQL rule checks) | 🚧 |
 | 3 | Integration | SQL joins and PySpark jobs into a governed, partitioned Parquet dataset with data-quality checks | 📋 |
 | 4 | Features | Cleaning, outlier handling, tabular features, NLTK + TF-IDF text indicators (injury, litigation, fraud, severity) | 📋 |
 | 5 | Modelling & evaluation | Logistic Regression, Decision Tree, Random Forest, Gradient Boosting for both targets. Precision, recall, F1, ROC-AUC, confusion matrices, cross-validation, per-product-line stability | 📋 |
@@ -67,6 +67,7 @@ This project mirrors an enterprise claims-analytics stack using open, locally ru
 | Mess-maker | `messiness.py`: one small pure function per kind of damage, each returning (dirty table, answer-key rows). `make_messy()` runs them in a fixed, safe order: code migration → informative missing and orphans → invalid values → missing → disguised missing → labels → mixed formats → duplicates (last). Rates come from the `messiness` config section (`enabled: false` turns it off). Never touches IDs (except copies and orphans) or the adjuster notes. Uses its own seeded Generator | Each order step protects the next: dates are compared before they become text, numbers are broken before they become text, and copies are made last so exact duplicates stay exact. The answer key (`table, row_id, column, issue, original_value, dirty_value`) records every changed cell, so cleaning can be graded |
 | Data pipeline | `python -m claim_severity.data_generation` runs `pipeline.py`: build the full truth → cut it at `end_date` (claims, financials, notes and claimants of unreported claims) → `make_messy()` → write CSVs. `SeedSequence(random_seed).spawn(2)` gives independent world and mess generators. Make (`generate_dataset`) and save (`write_dataset`) are separate functions | One reproducible command, the same on every machine. Tuning the mess never reshuffles the world. Tests check tables in memory, without writing files. CSV (not Parquet) because real source exports are CSV, and typed formats would erase the mixed-format mess. Verified: every cell that differs between `raw/` and `clean/` appears in the answer key |
 | Source systems | `python -m claim_severity.source_systems` lands the six raw tables in SQLite (`data/claims.db`) **as-is**: every column is TEXT (`dtype=str`, `keep_default_na=False`, only an empty field becomes NULL), with lineage columns `_source_file` and `_loaded_at` (UTC), no keys or constraints, and one transaction. The notes become one `.txt` per note under `data/documents/notes/YYYY-MM/`, plus `index.csv` (metadata and path, written last). Re-runs replace, never append | **Land first, clean later**: the loader never "fixes" anything, so every problem stays visible and auditable, and Phase 3 cleaning can be graded against the answer key. pandas' default blank words (`N/A`, `NULL`, `None`) would silently erase disguised-missing values. Constraints would reject the duplicates. Month folders instead of claim folders: 72 vs 49,792 folders. Writing 133k small files takes about a minute (the small-files problem, which Phase 3 solves by consolidating) |
+| Data profiling | `python -m claim_severity.profiling` opens `claims.db` **read-only** and writes two reports: a column profile (blanks, placeholder words, untrimmed text, distinct values, lengths) and 36 rule checks, each a plain-English rule plus SQL that counts the rows breaking it (duplicates, repeated IDs, orphans, non-ISO dates, money with symbols, business rules). Failing checks are logged as warnings; the command still succeeds | **Measure before cleaning**, the way dbt tests and Great Expectations work. The profiler never reads the mess-maker or the answer key, so it finds only what a real analyst could. Read-only mode means it cannot change the data or create an empty database by mistake. Names are quoted and values passed as `?` (no SQL injection). Dates are compared only when both are ISO, so mixed formats can't cause false alarms. Raw data is expected to fail checks, so profiling reports instead of blocking; a blocking quality gate belongs after cleaning. Near duplicates (new ID, tweaked name) slip past exact rules and are left for fuzzy matching in Phase 3 |
 | Logging | Standard-library `logging`, configured once by entry points via `setup_logging()`. Modules only call `logging.getLogger(__name__)` | Timestamped, levelled, source-tagged messages. Logs go to stderr so they never corrupt real output on stdout. Optional log file. `CLAIM_SEVERITY_LOG_LEVEL` turns detail up or down without code changes. Independent of config, so it still works when config is broken |
 
 ### Simulation assumptions
@@ -102,7 +103,7 @@ insurance-claim-severity-prediction/
 └── architecture.md       # this document
 ```
 
-Generated data and models (`data/`, `models/`) are created by the pipeline and are not committed.
+Generated data, models and data-quality reports (`data/`, `models/`, `reports/data_quality/`) are created by the pipeline and are not committed.
 
 Build the dataset (about 15 seconds, about 85 MB):
 
@@ -127,3 +128,14 @@ python -m claim_severity.source_systems
 | `data/claims.db` | SQLite "DB2": policies, claims, claimants, reserves, payments, loss_history, landed as text with `_source_file` and `_loaded_at` |
 | `data/documents/notes/YYYY-MM/*.txt` | The document store, standing in for "FileNet": one file per adjuster note |
 | `data/documents/index.csv` | The document catalogue: note metadata plus the path to each file |
+
+Then profile the database (about 5 seconds, read-only):
+
+```bash
+python -m claim_severity.profiling
+```
+
+| Output | Contents |
+|--------|----------|
+| `reports/data_quality/column_profile.csv` | One row per column: rows, blanks, placeholder words, untrimmed values, distinct values, min/max length |
+| `reports/data_quality/checks.csv` | One row per rule: check name, table, the rule in words, rows, failing rows, failing % |
